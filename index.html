@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Idea Tracker</title>
+<meta name="claude:search" content="Idea tracker that groups ideas by career field. Swipe between fields, tap an idea to read or edit it, and search, back up or restore the list.">
+<style>
+:root{padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+:root{color-scheme:light dark;--bg:#f3f5f4;--card:#fff;--ink:#17211e;--soft:#56645f;--line:#d8dfdc;--accent:#0f6b5c;--on:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#101614;--card:#19211f;--ink:#e8efec;--soft:#9fafa9;--line:#2c3835;--accent:#62c7b1;--on:#0c1412}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:920px;margin:auto;padding:24px 16px 80px}
+header,.bar,.tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+header{justify-content:space-between}
+h1{margin:0;font:700 1.7rem Georgia,serif}
+.bar{margin:16px 0 8px}
+input,select,textarea,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 12px;max-width:100%}
+button{cursor:pointer;font-weight:600}
+.primary{background:var(--accent);border-color:var(--accent);color:var(--on)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#search{flex:1;min-width:180px}
+h2{margin:32px 0 10px;padding-bottom:6px;border-bottom:2px solid var(--accent);font:700 1.15rem Georgia,serif}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;align-items:start}
+.card{text-align:left;font-weight:400;padding:14px 16px;width:100%}
+h3{margin:0 0 4px;font-size:1rem}
+.card p{margin:0;color:var(--soft);font-size:.88rem}
+#swipe{min-height:60vh;touch-action:pan-y}
+#nav{justify-content:space-between}
+dialog{width:min(520px,92vw);max-height:85vh;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:18px}
+dialog[open]{display:grid;gap:10px;align-content:start}
+dialog::backdrop{background:#0008}
+dialog h2{margin:0}
+h4{margin:6px 0 -8px;color:var(--soft);font-size:.82rem}
+dialog p{margin:0;white-space:pre-wrap}
+label{display:grid;gap:4px;font-size:.82rem;color:var(--soft)}
+label>*{color:var(--ink);width:100%}
+.note{display:flex;justify-content:space-between;gap:8px;font-size:.85rem;color:var(--soft)}
+.note button,.del{padding:4px 8px;font-size:.8rem}
+.tools{margin-top:32px}
+#msg{position:fixed;left:16px;right:16px;bottom:16px;max-width:420px;margin:auto;background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:8px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Idea Tracker</h1><button class="primary" id="add">New idea</button></header>
+<div class="bar"><input id="search" placeholder="Search ideas" aria-label="Search ideas"><select id="filter" aria-label="Show field"></select></div>
+<div id="swipe"><div id="nav" class="bar"><button id="prev">Previous</button><span id="pos"></span><button id="next">Next</button></div><div id="list"></div></div>
+<div class="tools"><button id="export">Backup</button><button id="import">Restore</button><small id="saved">Saved in this browser only.</small></div>
+</main>
+<dialog id="win"></dialog>
+<div id="msg" role="status" hidden></div>
+<script>
+const KEY="mk-idea-tracker-v3";
+const STATUS=["Idea","Planning","Building","Paused","Done","Check"];
+const FIELDS=["Teaching and education","Web development","Game development","AI and automation","Design and marketing","Other"];
+const [T,W,G,A,D]=FIELDS;
+const KNOWN={
+"TN 12th important-question PDF skill":[T,"Makes Maths, Physics and Chemistry important-question PDFs in minutes.","Planning"],
+"TN 12th quiz apps":[T,"Chemistry and Physics quiz apps for 12th standard.","Building"],
+"Mary Matha school website":[W,"School website that works on mobile, tablet and desktop.","Building"],
+"NISH ARCADE":[G,"A collection of 3D games with a hero reel.","Building"],
+"Boss fight game":[G,"Boss battle game; the graphics upgrade needs a lag fix.","Building"],
+"Saltwake open-world game":[G,"Open-world game with a city and cars to improve.","Building"],
+"Jarvis on Linux":[A,"Assistant on Linux that takes voice or typed commands.","Building"],
+"Ad and poster maker website":[D,"Website for making ads and posters.","Idea"],
+"FocusFlow AI app":[A,"AI app for focus. Its Sept 10 deadline has passed.","Check"]};
+const $=id=>document.getElementById(id);
+const str=v=>typeof v==="string"?v:"";
+function clean(list){
+  if(!Array.isArray(list))throw 0;
+  return list.map(i=>({...i,name:str(i.name),status:STATUS.includes(i.status)?i.status:"Idea",due:str(i.due),next:str(i.next),think:str(i.think),
+    field:str(i.field).trim()?str(i.field).trim():(KNOWN[i.name]||[])[0]||"Other",
+    log:Array.isArray(i.log)?i.log.filter(x=>typeof x==="string"):[]}));
+}
+const MINE=[{"name": "Watch movie ", "status": "Planning", "priority": "Now", "next": "", "think": "", "log": [], "field": "Personal"}, {"name": "Tommorow chemistry organic full", "status": "Planning", "priority": "Now", "next": "", "think": "", "log": [], "field": "Teaching and education"}, {"name": "TN 12th important-question PDF skill", "status": "Done", "priority": "", "next": "Turn the PDF workflow into a skill or plugin", "think": "Maths, Physics, Chemistry PDFs within minutes", "log": []}, {"name": "TN 12th quiz apps", "status": "Done", "priority": "", "next": "Chemistry UI upgrade; Physics chapter remapping", "think": "", "log": []}, {"name": "Boss fight game", "status": "Done", "priority": "", "next": "Promote it and gain user", "think": "", "log": []}, {"name": "Saltwake open-world game", "status": "Building", "priority": "Later", "next": "Add all assets to it", "think": "I am planning to continue in month of April ", "log": []}, {"name": "Jarvis on Linux", "status": "Building", "priority": "Later", "next": "Finish the build and test it", "think": "Free LLM keys, voice or typed commands", "log": []}];
+let ideas=clean(MINE),canSave=true;
+try{const s=localStorage.getItem(KEY);if(s)ideas=clean(JSON.parse(s))}catch(e){canSave=false}
+function save(){
+  try{if(!canSave)throw 0;localStorage.setItem(KEY,JSON.stringify(ideas))}
+  catch(e){$("saved").textContent="Changes are not being saved. Use Backup before closing."}
+}
+const el=(tag,props={},...kids)=>{const n=Object.assign(document.createElement(tag),props);n.append(...kids);return n};
+const desc=i=>i.think||i.next||(KNOWN[i.name]||[])[1]||"No description yet.";
+const fields=()=>[...new Set([...FIELDS.slice(0,-1),...ideas.map(i=>i.field),"Other"].filter(x=>x!=="Other")),"Other"];
+const status=i=>i.status==="Check"?"Needs check":i.status;
+const day=v=>new Date(v).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"});
+let shown=null,current=FIELDS[0];
+const used=()=>fields().filter(x=>ideas.some(i=>i.field===x));
+function card(i){
+  return el("button",{className:"card",onclick:()=>openIdea(i)},el("h3",{textContent:i.name||"Untitled idea"}),el("p",{textContent:desc(i)}),el("p",{textContent:status(i)+(i.due?", due "+day(i.due):"")}));
+}
+function openIdea(i,editing){
+  shown=i;editing?edit(i):explain(i);
+  if(!$("win").open)$("win").showModal();
+}
+const closeBtn=()=>el("button",{className:"primary",textContent:"Close",onclick:()=>$("win").close()});
+function explain(i){
+  const part=(h,t)=>t?[el("h4",{textContent:h}),el("p",{textContent:t})]:[];
+  $("win").replaceChildren(el("h2",{textContent:i.name||"Untitled idea"}),
+    ...part("About this idea",desc(i)),...part("Career field",i.field),...part("Status",status(i)),
+    ...part("Due date",i.due?day(i.due):""),...part("Next step",i.next),...part("Notes",i.log.join("\n")),
+    el("div",{className:"tools"},closeBtn(),el("button",{textContent:"Edit",onclick:()=>edit(i)})));
+}
+function edit(i){
+  const bind=(key,label,input,redraw)=>{input.value=i[key];input.oninput=()=>{i[key]=input.value;save();if(redraw)edit(i)};return el("label",{},label,input)};
+  const select=list=>el("select",{},...list.map(v=>el("option",{value:v,textContent:v==="Check"?"Needs check":v})));
+  const note=el("input"),add=el("button",{textContent:"Add note",onclick:()=>{if(!note.value.trim())return;i.log.unshift(new Date().toLocaleDateString("en-IN")+": "+note.value.trim());save();edit(i)}});
+  const name=el("input",{placeholder:"Type your field name"});
+  name.onchange=()=>{const v=name.value.trim();if(!v)return;i.field=fields().find(x=>x.toLowerCase()===v.toLowerCase())||v;save();edit(i)};
+  const del=el("button",{textContent:"Delete idea",onclick:()=>{const at=ideas.indexOf(i);ideas.splice(at,1);shown=null;save();$("win").close();toast("Idea deleted.",()=>{ideas.splice(at,0,i);save();render()})}});
+  $("win").replaceChildren(
+    bind("name","Title",el("input")),
+    bind("think","Description",el("textarea",{placeholder:desc(i)})),
+    bind("field","Career field",select(fields()),true),
+    el("label",{hidden:i.field!=="Other"},"Field name",name),
+    bind("status","Status",select(STATUS)),
+    bind("due","Due date",el("input",{type:"datetime-local"})),
+    bind("next","Next step",el("textarea")),
+    el("label",{},"New note",note),add,
+    ...i.log.map((t,n)=>el("div",{className:"note"},el("span",{textContent:t}),el("button",{textContent:"Remove",onclick:()=>{i.log.splice(n,1);save();edit(i)}}))),
+    el("div",{className:"tools"},closeBtn(),del));
+}
+function render(){
+  const q=$("search").value.trim().toLowerCase(),list=used();
+  if(!list.includes(current))current=list[0];
+  $("filter").replaceChildren(...list.map(x=>el("option",{value:x,textContent:x})));
+  $("filter").value=current;
+  $("nav").hidden=!!q||!list.length;
+  $("pos").textContent=(list.indexOf(current)+1)+" of "+list.length;
+  const out=list.filter(x=>q||x===current).map(x=>{
+    const items=ideas.filter(i=>i.field===x&&[i.name,desc(i),i.next,...i.log].join(" ").toLowerCase().includes(q));
+    return items.length?el("section",{},el("h2",{textContent:x+" ("+items.length+")"}),el("div",{className:"grid"},...items.map(card))):null;
+  }).filter(Boolean);
+  $("list").replaceChildren(...(out.length?out:[el("p",{textContent:"No ideas found."})]));
+}
+function move(step){
+  const list=used();if($("search").value.trim()||!list.length)return;
+  current=list[(list.indexOf(current)+step+list.length)%list.length];render();
+}
+let timer;
+function toast(message,undo){
+  clearTimeout(timer);const m=$("msg");
+  m.replaceChildren(message,...(undo?[el("button",{textContent:"Undo",onclick:()=>{m.hidden=true;undo()}})]:[]));
+  m.hidden=false;timer=setTimeout(()=>m.hidden=true,6000);
+}
+$("filter").onchange=()=>{current=$("filter").value;$("search").value="";render()};
+$("search").oninput=render;
+$("prev").onclick=()=>move(-1);$("next").onclick=()=>move(1);
+let x0,y0;
+$("swipe").addEventListener("touchstart",e=>{x0=e.touches[0].clientX;y0=e.touches[0].clientY},{passive:true});
+$("swipe").addEventListener("touchend",e=>{const dx=e.changedTouches[0].clientX-x0,dy=e.changedTouches[0].clientY-y0;if(Math.abs(dx)>60&&Math.abs(dx)>1.5*Math.abs(dy))move(dx>0?1:-1)});
+$("win").onclose=()=>{if(shown)current=shown.field;shown=null;render()};
+$("add").onclick=()=>{const i=clean([{}])[0];ideas.unshift(i);$("search").value="";save();render();openIdea(i,true)};
+function dialog(...kids){shown=null;$("win").replaceChildren(...kids);$("win").showModal()}
+$("export").onclick=()=>{
+  const box=el("textarea",{value:JSON.stringify(ideas),readOnly:true,rows:6});
+  const copy=el("button",{textContent:"Copy text",onclick:async()=>{try{await navigator.clipboard.writeText(box.value);copy.textContent="Copied"}catch(e){box.select();copy.textContent="Press and hold the text to copy"}}});
+  dialog(el("h2",{textContent:"Backup"}),box,copy,closeBtn());
+};
+function restore(raw){
+  try{
+    let data=JSON.parse(raw.replace(/^\uFEFF/,"").trim());
+    if(data&&data.ideas)data=data.ideas;
+    data=clean(data);
+    const old=ideas;ideas=data;canSave=true;$("search").value="";save();$("win").close();
+    toast("Restored "+data.length+" ideas.",()=>{ideas=old;save();render()});
+  }catch(e){$("error").textContent="That is not a valid backup. Choose the idea-backup.json file or paste its full text."}
+}
+$("import").onclick=()=>{
+  const file=el("input",{type:"file"}),box=el("textarea",{rows:6,placeholder:"Or paste your backup text here"});
+  file.onchange=async()=>{if(file.files[0])restore(await file.files[0].text())};
+  dialog(el("h2",{textContent:"Restore"}),el("label",{},"Choose backup file",file),box,el("button",{textContent:"Restore pasted text",onclick:()=>restore(box.value)}),el("p",{id:"error",role:"alert"}),closeBtn());
+};
+render();
+</script>
+</body>
+</html>
